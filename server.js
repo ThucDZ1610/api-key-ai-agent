@@ -7,6 +7,7 @@ const { pipeline } = require("node:stream/promises");
 const { keyDirectory, verifyKey } = require("./keys");
 const { createAdmin } = require("./admin");
 const { claudeUpstream } = require("./claude-upstream");
+const { createSecurity, audit, peer } = require("./security");
 
 const routes = new Map([
     ["GET /gemini/v1beta/models", ["gemini", "https://generativelanguage.googleapis.com/v1beta/models", ["pageToken", "pageSize"]]],
@@ -32,9 +33,10 @@ async function readPayload(req) {
     try {
         const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         if (!data || typeof data.model !== "string" || !Array.isArray(data.messages)) return { error: 400 };
-        const limit = data.max_completion_tokens ?? data.max_tokens;
-        if (limit === undefined) data.max_tokens = 8192;
-        else if (!Number.isInteger(limit) || limit < 1 || limit > 65536) return { error: 400 };
+        for (const limit of [data.max_tokens, data.max_completion_tokens]) {
+            if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 65536)) return { error: 400 };
+        }
+        if (data.max_completion_tokens === undefined && data.max_tokens === undefined) data.max_tokens = 8192;
         return { body: JSON.stringify(data) };
     } catch {
         return { error: 400 };
@@ -53,7 +55,25 @@ function createModelServer({
     claude = claudeUpstream(),
     catalogPath = process.env.MODEL_CATALOG_PATH || path.join(__dirname, "verified-models.json")
 } = {}) {
-    const admin = createAdmin({ directory, ...adminOptions });
+    const security = createSecurity(directory);
+    async function checkProvider(provider) {
+        const key = providerKeys[provider];
+        if (!key) return "missing";
+        const targets = {
+            gemini: ["https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { "x-goog-api-key": key }],
+            claude: [claude.models + "?limit=1", claude.headers(key)],
+            deepseek: ["https://api.deepseek.com/models", { Authorization: `Bearer ${key}` }]
+        };
+        const [url, headers] = targets[provider];
+        try {
+            const response = await upstreamFetch(url, { headers, redirect: "error", signal: AbortSignal.timeout(8000) });
+            await response.body?.cancel();
+            return response.ok ? "ok" : response.status;
+        } catch {
+            return "unreachable";
+        }
+    }
+    const admin = createAdmin({ directory, ...adminOptions, security, checkProvider });
     const usage = new Map();
     let inFlight = 0;
     return http.createServer({ requestTimeout: 30000, headersTimeout: 10000 }, async (req, res) => {
@@ -71,9 +91,18 @@ function createModelServer({
             const route = routes.get(`${req.method} ${url.pathname}`);
             if (!route && !catalogRequest) return sendJson(res, 404, "Endpoint không khả dụng.");
 
+            if (!await security.limit('api-peer', peer(req), 120)) {
+                audit('api_rate_limited');
+                return sendJson(res, 429, 'Đã đạt giới hạn truy cập. Vui lòng thử lại sau.');
+            }
+
             const bearer = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization || "")?.[1];
-            const id = await verifyKey(directory, bearer || req.headers["x-api-key"] || req.headers["x-goog-api-key"]);
-            if (!id) return sendJson(res, 401, "Key phụ không hợp lệ, đã hết hạn hoặc đã bị thu hồi.");
+            const credential = await verifyKey(directory, bearer || req.headers["x-api-key"] || req.headers["x-goog-api-key"]);
+            if (!credential) {
+                audit('invalid_key');
+                return sendJson(res, 401, "Key phụ không hợp lệ, đã hết hạn hoặc đã bị thu hồi.");
+            }
+            const { id, provider: keyProvider } = credential;
             if (catalogRequest) {
                 const source = await fs.readFile(catalogPath, "utf8").catch((error) => {
                     if (error.code !== "ENOENT") throw error;
@@ -81,12 +110,14 @@ function createModelServer({
                 });
                 const catalog = JSON.parse(source);
                 const providers = Object.fromEntries(Object.keys(catalog.providers).map((provider) => [
-                    provider, providerKeys[provider] ? catalog.providers[provider] : { result: "missing-key", models: [] }
+                    provider, providerKeys[provider] && (!keyProvider || keyProvider === provider)
+                        ? catalog.providers[provider] : { result: "missing-key", models: [] }
                 ]));
                 res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-                return res.end(JSON.stringify({ checkedAt: catalog.checkedAt, providers }));
+                return res.end(JSON.stringify({ checkedAt: catalog.checkedAt, keyProvider, providers }));
             }
             const [provider, target, query = []] = route;
+            if (keyProvider && keyProvider !== provider) return sendJson(res, 403, "Key này không có quyền dùng nhà cung cấp đã chọn.");
             const providerKey = providerKeys[provider];
             if (!providerKey) return sendJson(res, 503, `Server chưa cấu hình ${provider}.`);
             const now = Date.now();
@@ -96,7 +127,8 @@ function createModelServer({
                 rate.until = now + 60000;
                 rate.count = 0;
             }
-            if (rate.count >= 20 || rate.active >= 2 || inFlight >= 12) {
+            if (rate.active >= 2 || inFlight >= 12 || !await security.limit('api-key', id, 20)) {
+                audit('key_rate_limited', { id });
                 return sendJson(res, 429, "Đã đạt giới hạn số yêu cầu. Vui lòng thử lại sau.");
             }
             rate.count += 1;

@@ -23,10 +23,28 @@
       </form>
       <p class="status" id="login-status" role="status"></p>
     </section>
+    <section id="provider-selection" hidden>
+      <div class="page-heading">
+        <h1>Chọn nhà cung cấp</h1>
+        <p>Chọn API để tạo và quản lý key phụ.</p>
+      </div>
+      <div class="provider-grid">
+        <button class="provider-card" type="button" data-provider="gemini"><strong>Gemini</strong><span>Quản lý key Gemini</span></button>
+        <button class="provider-card" type="button" data-provider="claude"><strong>Claude</strong><span>Quản lý key Claude</span></button>
+        <button class="provider-card" type="button" data-provider="deepseek"><strong>DeepSeek</strong><span>Quản lý key DeepSeek</span></button>
+      </div>
+      <section id="legacy-section" class="panel" hidden>
+        <h2>Key cũ dùng chung</h2>
+        <p>Những key được tạo trước khi tách nhà cung cấp.</p>
+        <ul id="legacy-list"></ul>
+      </section>
+      <p class="status" id="provider-status" role="status"></p>
+    </section>
     <section id="dashboard" hidden>
       <div class="page-heading">
-        <h1>Quản lý key</h1>
-        <p>Cấp quyền truy cập có thời hạn cho Gemini, Claude và DeepSeek.</p>
+        <button id="back" class="secondary" type="button">Chọn API khác</button>
+        <h1 id="provider-title">Quản lý key</h1>
+        <p id="provider-description"></p>
       </div>
       <div class="dashboard-grid">
         <section class="panel issuer" aria-labelledby="issue-title">
@@ -34,6 +52,9 @@
           <form id="issue-form">
             <label for="duration">Thời hạn</label>
             <select id="duration">
+              <option value="1h">1 giờ</option>
+              <option value="2h">2 giờ</option>
+              <option value="6h">6 giờ</option>
               <option value="12h">12 giờ</option>
               <option value="24h">24 giờ · 1 ngày</option>
               <option value="1w">1 tuần</option>

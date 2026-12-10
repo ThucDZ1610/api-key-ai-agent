@@ -3,6 +3,9 @@
 const byId = (id) => document.getElementById(id);
 const login = byId("login");
 const dashboard = byId("dashboard");
+const selection = byId("provider-selection");
+const providerNames = { gemini: "Gemini", claude: "Claude", deepseek: "DeepSeek" };
+let selectedProvider = null;
 const guard = byId("guard");
 const workspace = byId("workspace");
 const keyInput = byId("new-key");
@@ -61,13 +64,15 @@ function showLogin(message = "") {
     byId("key-list").replaceChildren();
     byId("logout").hidden = true;
     dashboard.hidden = true;
+    selection.hidden = true;
+    selectedProvider = null;
     login.hidden = false;
     byId("login-status").textContent = message;
 }
 
 async function renderKeys() {
     const { keys, now } = await api("keys");
-    const items = keys.map(({ id, expiresAt }) => {
+    const createRow = ({ id, expiresAt }) => {
         const row = document.createElement("li");
         row.className = "key-row";
         const info = document.createElement("div");
@@ -92,11 +97,16 @@ async function renderKeys() {
         });
         row.append(info, revoke);
         return row;
-    });
+    };
+    const items = keys.filter((record) => record.provider === selectedProvider).map(createRow);
+    const legacy = keys.filter((record) => !record.provider).map(createRow);
+    byId("legacy-list").replaceChildren(...legacy);
+    byId("legacy-section").hidden = !legacy.length;
     byId("key-list").replaceChildren(...items);
     byId("empty").hidden = Boolean(items.length);
     login.hidden = true;
-    dashboard.hidden = false;
+    dashboard.hidden = !selectedProvider;
+    selection.hidden = Boolean(selectedProvider);
     byId("logout").hidden = false;
 }
 
@@ -128,7 +138,7 @@ byId("login-form").addEventListener("submit", (event) => {
 byId("issue-form").addEventListener("submit", (event) => {
     event.preventDefault();
     withButton(event.submitter, async () => {
-        const { key } = await api("keys", { duration: byId("duration").value });
+        const { key } = await api("keys", { duration: byId("duration").value, provider: selectedProvider });
         if (!locked) {
             keyInput.value = key;
             byId("issued").hidden = false;
@@ -149,6 +159,21 @@ byId("copy").addEventListener("click", (event) => {
     });
 });
 byId("refresh").addEventListener("click", (event) => withButton(event.currentTarget, renderKeys));
+for (const button of document.querySelectorAll("[data-provider]")) {
+    button.addEventListener("click", () => {
+        if (locked) return;
+        selectedProvider = button.dataset.provider;
+        clearNewKey();
+        byId("provider-title").textContent = `Key ${providerNames[selectedProvider]}`;
+        byId("provider-description").textContent = `Tạo và quản lý key phụ cho ${providerNames[selectedProvider]}.`;
+        withButton(button, renderKeys, byId("provider-status"));
+    });
+}
+byId("back").addEventListener("click", (event) => {
+    selectedProvider = null;
+    clearNewKey();
+    withButton(event.currentTarget, renderKeys);
+});
 byId("logout").addEventListener("click", (event) => withButton(event.currentTarget, async () => {
     await api("logout", {});
     showLogin();
