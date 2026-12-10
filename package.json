@@ -1,0 +1,12 @@
+{
+  "name": "thucgpt-model-server",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "key": "node --env-file-if-exists=.env keys.js",
+    "check-models": "node --env-file-if-exists=.env check-models.js",
+    "test": "node --test server.test.js"
+  }
+}
