@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+.keys/
+/api key ai.md
+node_modules/

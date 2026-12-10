@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: thucgpt-model-gateway
+    runtime: node
+    plan: 0.5c-512mb
+    numInstances: 1
+    buildCommand: npm ci && npm test
+    startCommand: npm start
+    healthCheckPath: /healthz
+    disk:
+      name: gateway-keys
+      mountPath: /opt/render/project/src/storage
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24.24.0"
+      - key: HOST
+        value: 0.0.0.0
+      - key: KEY_DIRECTORY
+        value: /opt/render/project/src/storage/.keys
+      - key: MODEL_CATALOG_PATH
+        value: /opt/render/project/src/storage/verified-models.json
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CLAUDE_BASE_URL
+        sync: false
+      - key: CLAUDE_AUTH_MODE
+        sync: false

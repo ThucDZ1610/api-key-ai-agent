@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý key · ThucGPT</title>
+  <link rel="stylesheet" href="/admin/style.css">
+  <script src="/admin/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true">T</span><span>ThucGPT <small>Model Gateway</small></span></div>
+    <button id="logout" class="secondary" type="button" hidden>Đăng xuất</button>
+  </header>
+  <main id="workspace">
+    <section class="login panel" id="login" hidden>
+      <h1>Quản lý key</h1>
+      <p>Đăng nhập để cấp và thu hồi key cho app.</p>
+      <form id="login-form">
+        <label for="password">Mật khẩu quản trị</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Đăng nhập</button>
+      </form>
+      <p class="status" id="login-status" role="status"></p>
+    </section>
+    <section id="dashboard" hidden>
+      <div class="page-heading">
+        <h1>Quản lý key</h1>
+        <p>Cấp quyền truy cập có thời hạn cho Gemini, Claude và DeepSeek.</p>
+      </div>
+      <div class="dashboard-grid">
+        <section class="panel issuer" aria-labelledby="issue-title">
+          <h2 id="issue-title">Tạo key mới</h2>
+          <form id="issue-form">
+            <label for="duration">Thời hạn</label>
+            <select id="duration">
+              <option value="12h">12 giờ</option>
+              <option value="24h">24 giờ · 1 ngày</option>
+              <option value="1w">1 tuần</option>
+            </select>
+            <button type="submit">Tạo key</button>
+          </form>
+          <div id="issued" class="issued" hidden>
+            <label for="new-key">Key vừa tạo</label>
+            <input id="new-key" readonly spellcheck="false">
+            <button id="copy" class="secondary" type="button">Sao chép</button>
+            <p>Key chỉ hiện lần này. Lưu lại trước khi đóng trang.</p>
+          </div>
+        </section>
+        <section class="panel records" aria-labelledby="list-title">
+          <div class="list-header"><h2 id="list-title">Danh sách key</h2><button id="refresh" class="secondary" type="button">Làm mới</button></div>
+          <ul id="key-list"></ul>
+          <p id="empty" hidden>Chưa có key nào.</p>
+        </section>
+      </div>
+      <p class="status" id="dashboard-status" role="status"></p>
+    </section>
+  </main>
+  <aside id="guard" class="guard" role="alert" hidden>
+    <div class="panel"><h2>Phiên hiển thị đã tạm khóa</h2><p>Đóng bảng kiểm tra trình duyệt hoặc thanh bên để tiếp tục.</p></div>
+  </aside>
+</body>
+</html>
